@@ -1,0 +1,10 @@
+realsense-ros2-qcom
+Copyright 2026 voidrobot
+
+This repository is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Included Git submodules retain their respective upstream licenses and notices
+(all Apache License, Version 2.0):
+- sdk/librealsense (Intel librealsense, https://github.com/IntelRealSense/librealsense)
+- ros2/realsense-ros (Intel realsense-ros with QIRP Zero-Copy extension)
+- ros2/realsense-qcom-bolt (https://github.com/voidrobot/realsense-qcom-bolt)

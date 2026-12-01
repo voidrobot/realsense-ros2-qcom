@@ -1,0 +1,29 @@
+std_msgs/Header header
+float64 window_sec
+
+uint64 color_frame_count
+float64 color_hz
+float64 color_jitter_ms
+float64 color_max_interval_ms
+float64 color_latency_ms
+float64 color_latency_jitter_ms
+
+uint64 aligned_frame_count
+float64 aligned_hz
+float64 aligned_jitter_ms
+float64 aligned_max_interval_ms
+float64 aligned_latency_ms
+float64 aligned_latency_jitter_ms
+
+uint64 pc_frame_count
+float64 pc_hz
+float64 pc_jitter_ms
+float64 pc_max_interval_ms
+float64 pc_latency_ms
+float64 pc_latency_jitter_ms
+
+float64 camera_cpu_pct
+float64 system_cpu_pct
+int32 camera_pid
+string camera_process_name
+uint32 cpu_core_count
