@@ -13,28 +13,9 @@ This repository packages two Intel RealSense ROS 2 Jazzy pipelines for Qualcomm 
 
 ## Components
 
-- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)**: Fork of upstream `realsense2_camera` adding optional **QIRP DMA-BUF zero-copy** transport (`use_qirp_transport:=true`).
-- **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Dedicated **Vulkan 1.3 Compute** RGB-D node with QIRP DMA-BUF zero-copy for lower CPU utilization and latency (see [package README](https://github.com/voidrobot/realsense-qcom-bolt) for architecture and parameters).
-
----
-
-## Benchmark Summary
-
-Measured on **Arduino VENTUNO Q** (`QCS8275` / Adreno 623, Ubuntu 24.04.5 LTS, ROS 2 Jazzy) with an **Intel RealSense D455** (USB 3.2) running simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (3-run mean, intra-process):
-
-| Profile | Stack | PointCloud (Hz / ms) | DMA-BUF (RGB/PC) | Total CPU (%) | RSS (MB) |
-| :--- | :--- | :---: | :---: | ---: | ---: |
-| `640x360@90` (`v4l2`) | Upstream `realsense-ros` | 87.28 / 17.2 | 0% | 108.5 | 273.2 |
-| | `realsense-ros` (`qirp-zerocopy`) | 87.12 / 16.8 | 100% | 107.7 | 259.4 |
-| | **`realsense_qcom_bolt`** | **89.84 / 16.0** | **100%** | **44.8** | **267.8** |
-| `848x480@60` (`v4l2`) | Upstream `realsense-ros` | 59.26 / 27.6 | 0% | 105.3 | 296.2 |
-| | `realsense-ros` (`qirp-zerocopy`) | 59.07 / 27.6 | 100% | 104.5 | 280.3 |
-| | **`realsense_qcom_bolt`** | **57.76 / 25.2** | **100%** | **35.1** | **271.9** |
-| `1280x720@30` (`rsusb`) | Upstream `realsense-ros` | 29.20 / 55.3 | 0% | 109.8 | 412.1 |
-| | `realsense-ros` (`qirp-zerocopy`) | 29.39 / 55.5 | 100% | 111.2 | 359.5 |
-| | **`realsense_qcom_bolt`** | **29.63 / 50.8** | **100%** | **41.8** | **322.4** |
-
-Inter-process upstream baseline (`219–229%` CPU, `544–877 MB` RSS), per-topic P95 latencies, and reproduction commands are in [ros2/benchmark/README.md](ros2/benchmark/README.md).
+- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)**: Fork of upstream `realsense2_camera` adding optional **QIRP DMA-BUF zero-copy** transport (`use_qirp_transport:=true`). Achieves `100%` DMA-BUF zero-copy for RGB and PointCloud with lower RSS than upstream.
+- **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Dedicated **Vulkan 1.3 Compute** RGB-D node with QIRP DMA-BUF zero-copy. Reduces combined CPU utilization to `35–45%` (vs. `105–111%` upstream intra-process and `219–229%` inter-process) across `640x360@90`, `848x480@60`, and `1280x720@30` on Intel RealSense D455.
+- **[`realsense_benchmark`](ros2/benchmark/README.md)**: 4-way benchmark suite (full 12-case tables, per-topic P95 latencies, live TUI) and reproduction scripts evaluated on Arduino VENTUNO Q (`QCS8275` / Adreno 623).
 
 ---
 
