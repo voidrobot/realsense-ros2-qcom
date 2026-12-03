@@ -13,14 +13,14 @@ This repository packages two Intel RealSense ROS 2 Jazzy pipelines for Qualcomm 
 
 ## Components
 
-- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)** (`realsense2_camera`): Upstream `realsense-ros` with **QIRP DMA-BUF zero-copy** transport added (`use_qirp_transport:=true`).
+- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)**: Fork of upstream `realsense2_camera` adding optional **QIRP DMA-BUF zero-copy** transport (`use_qirp_transport:=true`).
 - **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Dedicated **Vulkan 1.3 Compute** RGB-D node with QIRP DMA-BUF zero-copy for lower CPU utilization and latency (see [package README](https://github.com/voidrobot/realsense-qcom-bolt) for architecture and parameters).
 
 ---
 
-## Benchmark Summary (Intel RealSense D455)
+## Benchmark Summary
 
-Measured on **Arduino VENTUNO Q** (`QCS8275` / Adreno 623, Ubuntu 24.04.5 LTS, ROS 2 Jazzy, USB 3.2) with simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (3-run mean, intra-process):
+Measured on **Arduino VENTUNO Q** (`QCS8275` / Adreno 623, Ubuntu 24.04.5 LTS, ROS 2 Jazzy) with an **Intel RealSense D455** (USB 3.2) running simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (3-run mean, intra-process):
 
 | Profile | Stack | PointCloud (Hz / ms) | DMA-BUF (RGB/PC) | Total CPU (%) | RSS (MB) |
 | :--- | :--- | :---: | :---: | ---: | ---: |
