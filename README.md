@@ -7,15 +7,15 @@
 [![Qualcomm QIRP](https://img.shields.io/badge/Qualcomm-QIRP%20DMA--BUF-3253DC?style=flat-square)](ros2/realsense-ros)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue?style=flat-square)](LICENSE)
 
-This repository packages two Intel RealSense ROS 2 Jazzy pipelines for Qualcomm QIRP platforms: a fork of `realsense-ros` with optional **QIRP DMA-BUF zero-copy** transport, and **`realsense_qcom_bolt`**, a static-graph **Vulkan 1.3 Compute** node that offloads RGB-D processing from the CPU to the Adreno GPU.
+Upstream `realsense-ros` lacks Qualcomm **QIRP DMA-BUF zero-copy** support and runs RGB-D processing on the CPU. This repository addresses both limitations on Qualcomm Dragonwing platforms with a QIRP-enabled fork of `realsense-ros`, a standalone **Vulkan 1.3 Compute** alternative (`realsense_qcom_bolt`), and a comparative benchmark suite against the upstream stack.
 
 ---
 
 ## Components
 
-- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)**: Fork of upstream `realsense2_camera` adding optional **QIRP DMA-BUF zero-copy** transport (`use_qirp_transport:=true`). Achieves `100%` DMA-BUF zero-copy for RGB and PointCloud with lower RSS than upstream.
-- **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Standalone **Vulkan 1.3 Compute** alternative to `realsense-ros` with QIRP DMA-BUF zero-copy. Reduces combined CPU utilization to `35–45%` (vs. `105–111%` upstream intra-process and `219–229%` inter-process) across `640x360@90`, `848x480@60`, and `1280x720@30` on Intel RealSense D455.
-- **[`realsense_benchmark`](ros2/benchmark/README.md)**: 4-way benchmark suite (full 12-case tables, per-topic P95 latencies, live TUI) and reproduction scripts evaluated on Arduino VENTUNO Q (`QCS8275` / Adreno 623).
+- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)**: Fork of upstream `realsense2_camera` adding optional **QIRP DMA-BUF zero-copy** transport (`use_qirp_transport:=true`). Achieves `100%` DMA-BUF `fd` handoff for RGB and PointCloud with lower resident memory (RSS) than upstream.
+- **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Standalone **Vulkan 1.3 Compute** alternative to `realsense-ros` that offloads CPU-bound RGB-D stages (conversion, filtering, alignment, deprojection) to the GPU with QIRP DMA-BUF zero-copy output. Reduces combined CPU utilization to `35–45%` (vs. `105–111%` upstream intra-process and `219–229%` inter-process) across `640x360@90`, `848x480@60`, and `1280x720@30` on Intel RealSense D455.
+- **[`realsense_benchmark`](ros2/benchmark/README.md)**: Controlled benchmark suite comparing upstream (inter-/intra-process), QIRP, and Vulkan pipelines (full 12-case tables, per-topic P95 latencies, live TUI) on Arduino VENTUNO Q (`QCS8275` / Adreno 623).
 
 ---
 
