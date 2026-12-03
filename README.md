@@ -13,21 +13,28 @@ This repository packages two Intel RealSense ROS 2 Jazzy pipelines for Qualcomm 
 
 ## Components
 
-- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)** (`realsense2_camera`): Drop-in replacement for upstream `realsense-ros` with full topic, parameter, and dynamic filter compatibility, plus optional QIRP DMA-BUF zero-copy transport (`use_qirp_transport:=true`). Use this when upstream parity or runtime filter reconfiguration is required.
-- **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Static-graph RGB-D node that uses `librealsense` strictly for raw capture and runs conversion, optional filtering, depth-to-color alignment, and pointcloud deprojection in a single `VkCommandBuffer` on Vulkan 1.3 Compute with QIRP DMA-BUF zero-copy output. Use this for lower CPU utilization and end-to-end latency on fixed RGB-D workloads.
+- **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)** (`realsense2_camera`): Upstream `realsense-ros` with **QIRP DMA-BUF zero-copy** transport added (`use_qirp_transport:=true`).
+- **[`realsense_qcom_bolt`](https://github.com/voidrobot/realsense-qcom-bolt)**: Dedicated **Vulkan 1.3 Compute** RGB-D node with QIRP DMA-BUF zero-copy for lower CPU utilization and latency (see [package README](https://github.com/voidrobot/realsense-qcom-bolt) for architecture and parameters).
 
 ---
 
 ## Benchmark Summary (Intel RealSense D455)
 
-Measured on **Arduino VENTUNO Q** (`QCS8275` / Adreno 623, Ubuntu 24.04.5 LTS, ROS 2 Jazzy, USB 3.2) with simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (3-run mean):
+Measured on **Arduino VENTUNO Q** (`QCS8275` / Adreno 623, Ubuntu 24.04.5 LTS, ROS 2 Jazzy, USB 3.2) with simultaneous **RGB (`rgb8`) + Aligned Depth (`16UC1`) + Colorized PointCloud (`xyzrgb`)** (3-run mean, intra-process):
 
-- **`640x360@90` (`v4l2`)**: `realsense_qcom_bolt` reduces combined CPU utilization from `228.9%` (upstream Inter-Process) / `108.5%` (Intra-Process) to **`44.8%`** at `89.84 Hz` and `16.0 ms` mean latency.
-- **`848x480@60` (`v4l2`)**: Combined CPU utilization drops from `227.1%` / `105.3%` to **`35.1%`** at `57.76 Hz` and `25.2 ms` mean latency.
-- **`1280x720@30` (`rsusb`)**: Combined CPU utilization drops from `219.3%` / `109.8%` to **`41.8%`** at `29.63 Hz` and `50.8 ms` mean latency.
-- **Zero-Copy & Memory**: Both `realsense-ros` (`qirp-zerocopy`) and `realsense_qcom_bolt` achieve `100%` DMA-BUF zero-copy transport for RGB and PointCloud, reducing combined RSS from `544–877 MB` (Inter-Process) to `259–360 MB`.
+| Profile | Stack | PointCloud (Hz / ms) | DMA-BUF (RGB/PC) | Total CPU (%) | RSS (MB) |
+| :--- | :--- | :---: | :---: | ---: | ---: |
+| `640x360@90` (`v4l2`) | Upstream `realsense-ros` | 87.28 / 17.2 | 0% | 108.5 | 273.2 |
+| | `realsense-ros` (`qirp-zerocopy`) | 87.12 / 16.8 | 100% | 107.7 | 259.4 |
+| | **`realsense_qcom_bolt`** | **89.84 / 16.0** | **100%** | **44.8** | **267.8** |
+| `848x480@60` (`v4l2`) | Upstream `realsense-ros` | 59.26 / 27.6 | 0% | 105.3 | 296.2 |
+| | `realsense-ros` (`qirp-zerocopy`) | 59.07 / 27.6 | 100% | 104.5 | 280.3 |
+| | **`realsense_qcom_bolt`** | **57.76 / 25.2** | **100%** | **35.1** | **271.9** |
+| `1280x720@30` (`rsusb`) | Upstream `realsense-ros` | 29.20 / 55.3 | 0% | 109.8 | 412.1 |
+| | `realsense-ros` (`qirp-zerocopy`) | 29.39 / 55.5 | 100% | 111.2 | 359.5 |
+| | **`realsense_qcom_bolt`** | **29.63 / 50.8** | **100%** | **41.8** | **322.4** |
 
-For full 12-case tables, per-topic P95 latencies, and reproduction commands, see [ros2/benchmark/README.md](ros2/benchmark/README.md).
+Inter-process upstream baseline (`219–229%` CPU, `544–877 MB` RSS), per-topic P95 latencies, and reproduction commands are in [ros2/benchmark/README.md](ros2/benchmark/README.md).
 
 ---
 
