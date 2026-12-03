@@ -17,10 +17,12 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <deque>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <memory>
 #include <mutex>
 #include <numeric>
 #include <sstream>
@@ -28,6 +30,7 @@
 #include <string>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace realsense_benchmark {
@@ -363,6 +366,17 @@ public:
     use_standard_msgs_ = this->declare_parameter<bool>("use_standard_msgs", false);
     aligned_use_standard_msgs_ = this->declare_parameter<bool>("aligned_depth_use_standard_msgs", true);
     use_best_effort_ = this->declare_parameter<bool>("use_best_effort", false);
+    enable_preview_ = this->declare_parameter<bool>("enable_preview", false);
+    preview_image_topic_ = this->declare_parameter<std::string>(
+        "preview_image_topic", "/preview/color/image_raw");
+    preview_pc_topic_ = this->declare_parameter<std::string>(
+        "preview_pointcloud_topic", "/preview/points");
+    preview_image_hz_ = this->declare_parameter<double>("preview_image_hz", 30.0);
+    preview_image_stride_ = std::max<int>(
+        1, static_cast<int>(this->declare_parameter<int>("preview_image_stride", 2)));
+    preview_pc_hz_ = this->declare_parameter<double>("preview_pc_hz", 30.0);
+    preview_pc_stride_ = std::max<int>(
+        1, static_cast<int>(this->declare_parameter<int>("preview_pc_stride", 19)));
 
 #ifndef BUILD_WITH_QIRP
     if (!use_standard_msgs_) {
@@ -388,6 +402,26 @@ public:
 
     pub_metrics_ = this->create_publisher<realsense_benchmark::msg::StreamMetrics>(
         metrics_topic_, rclcpp::QoS(rclcpp::KeepLast(10)).reliable().durability_volatile());
+
+    if (enable_preview_) {
+      const rclcpp::QoS preview_qos = rclcpp::QoS(rclcpp::KeepLast(1)).reliable().durability_volatile();
+      if (preview_image_hz_ > 0.0 && !preview_image_topic_.empty() && stream_mode_ != "ir_stereo") {
+        cb_group_preview_img_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+        pub_preview_img_ = this->create_publisher<sensor_msgs::msg::Image>(preview_image_topic_, preview_qos);
+        const auto img_period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::duration<double>(1.0 / preview_image_hz_));
+        timer_preview_img_ = this->create_wall_timer(
+            img_period, std::bind(&RealsenseBenchNode::on_preview_image_timer, this), cb_group_preview_img_);
+      }
+      if (preview_pc_hz_ > 0.0 && !preview_pc_topic_.empty() && stream_mode_ == "rgbd") {
+        cb_group_preview_pc_ = this->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive);
+        pub_preview_pc_ = this->create_publisher<sensor_msgs::msg::PointCloud2>(preview_pc_topic_, preview_qos);
+        const auto pc_period = std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::duration<double>(1.0 / preview_pc_hz_));
+        timer_preview_pc_ = this->create_wall_timer(
+            pc_period, std::bind(&RealsenseBenchNode::on_preview_pc_timer, this), cb_group_preview_pc_);
+      }
+    }
 
     rclcpp::SubscriptionOptions color_opt;
     color_opt.callback_group = cb_group_color_;
@@ -422,6 +456,11 @@ public:
               record_metric(
                   color_m_, color_mu_, &color_win_, msg->header.stamp, false,
                   static_cast<int>(msg->width), static_cast<int>(msg->height));
+              if (pub_preview_img_) {
+                sensor_msgs::msg::Image::UniquePtr old;
+                std::lock_guard<std::mutex> lk(preview_img_mu_);
+                old = std::exchange(latest_std_image_, std::move(msg));
+              }
             },
             color_opt);
       }
@@ -433,6 +472,11 @@ public:
               record_metric(
                   color_m_, color_mu_, &color_win_, msg->header.stamp, msg->dmabuf && msg->dmabuf->fd() > 0,
                   msg->width, msg->height);
+              if (pub_preview_img_) {
+                std::unique_ptr<qrb_ros::transport::type::Image> old;
+                std::lock_guard<std::mutex> lk(preview_img_mu_);
+                old = std::exchange(latest_qirp_image_, std::move(msg));
+              }
             },
             color_opt);
       }
@@ -444,6 +488,11 @@ public:
             record_metric(
                 color_m_, color_mu_, &color_win_, msg->header.stamp, false,
                 static_cast<int>(msg->width), static_cast<int>(msg->height));
+            if (pub_preview_img_) {
+              sensor_msgs::msg::Image::UniquePtr old;
+              std::lock_guard<std::mutex> lk(preview_img_mu_);
+              old = std::exchange(latest_std_image_, std::move(msg));
+            }
           },
           color_opt);
 
@@ -462,6 +511,11 @@ public:
             record_metric(
                 pc_m_, pc_mu_, &pc_win_, msg->header.stamp, false,
                 static_cast<int>(msg->width), static_cast<int>(msg->height));
+            if (pub_preview_pc_) {
+              sensor_msgs::msg::PointCloud2::UniquePtr old;
+              std::lock_guard<std::mutex> lk(preview_pc_mu_);
+              old = std::exchange(latest_std_pc_, std::move(msg));
+            }
           },
           pc_opt);
     }
@@ -473,6 +527,11 @@ public:
             record_metric(
                 color_m_, color_mu_, &color_win_, msg->header.stamp, msg->dmabuf && msg->dmabuf->fd() > 0,
                 msg->width, msg->height);
+            if (pub_preview_img_) {
+              std::unique_ptr<qrb_ros::transport::type::Image> old;
+              std::lock_guard<std::mutex> lk(preview_img_mu_);
+              old = std::exchange(latest_qirp_image_, std::move(msg));
+            }
           },
           color_opt);
 
@@ -502,6 +561,11 @@ public:
             record_metric(
                 pc_m_, pc_mu_, &pc_win_, msg->header.stamp, msg->data_fd && msg->data_fd->fd() > 0,
                 static_cast<int>(msg->width), static_cast<int>(msg->height));
+            if (pub_preview_pc_) {
+              std::unique_ptr<qrb_ros::transport::type::PointCloud2> old;
+              std::lock_guard<std::mutex> lk(preview_pc_mu_);
+              old = std::exchange(latest_qirp_pc_, std::move(msg));
+            }
           },
           pc_opt);
     }
@@ -514,9 +578,10 @@ public:
 
     RCLCPP_INFO(
         this->get_logger(),
-        "RealsenseBenchNode started (stream_mode=%s, mode=%s, warmup=%.1fs, measure=%.1fs, out=%s)",
+        "RealsenseBenchNode started (stream_mode=%s, mode=%s, preview=%s, warmup=%.1fs, measure=%.1fs, out=%s)",
         stream_mode_.c_str(),
         use_standard_msgs_ ? "standard_msgs" : "qirp_zero_copy",
+        enable_preview_ ? "on" : "off",
         warmup_sec_, measure_sec_, out_json_.c_str());
   }
 
@@ -609,6 +674,195 @@ private:
     return v[idx];
   }
 
+  static size_t bytes_per_pixel(const std::string& enc) {
+    if (enc == "rgb8" || enc == "bgr8") return 3;
+    if (enc == "rgba8" || enc == "bgra8") return 4;
+    if (enc == "mono8" || enc == "8UC1") return 1;
+    if (enc == "16UC1" || enc == "mono16") return 2;
+    return 0;
+  }
+
+  void publish_strided_image(const sensor_msgs::msg::Image& msg) {
+    if (!pub_preview_img_ || msg.width == 0 || msg.height == 0) return;
+    const size_t bpp = bytes_per_pixel(msg.encoding);
+    const size_t stride = static_cast<size_t>(preview_image_stride_);
+    if (stride <= 1 || bpp == 0 || msg.step < msg.width * bpp) {
+      pub_preview_img_->publish(msg);
+      return;
+    }
+
+    const size_t dst_w = (static_cast<size_t>(msg.width) + stride - 1) / stride;
+    const size_t dst_h = (static_cast<size_t>(msg.height) + stride - 1) / stride;
+    const size_t dst_step = dst_w * bpp;
+
+    auto out = std::make_unique<sensor_msgs::msg::Image>();
+    out->header = msg.header;
+    out->encoding = msg.encoding;
+    out->is_bigendian = msg.is_bigendian;
+    out->width = static_cast<uint32_t>(dst_w);
+    out->height = static_cast<uint32_t>(dst_h);
+    out->step = static_cast<uint32_t>(dst_step);
+    out->data.resize(dst_h * dst_step);
+
+    const uint8_t* src = msg.data.data();
+    const size_t src_size = msg.data.size();
+    uint8_t* dst = out->data.data();
+
+    for (size_t dy = 0; dy < dst_h; ++dy) {
+      const size_t sy = dy * stride;
+      const size_t src_row_off = sy * static_cast<size_t>(msg.step);
+      if (src_row_off + static_cast<size_t>(msg.width) * bpp > src_size) break;
+      const uint8_t* src_row = src + src_row_off;
+      uint8_t* dst_row = dst + dy * dst_step;
+      for (size_t dx = 0; dx < dst_w; ++dx) {
+        std::memcpy(dst_row + dx * bpp, src_row + (dx * stride) * bpp, bpp);
+      }
+    }
+
+    pub_preview_img_->publish(std::move(out));
+  }
+
+  void on_preview_image_timer() {
+    if (!pub_preview_img_ || finished_.load(std::memory_order_acquire)) return;
+    if (use_standard_msgs_) {
+      sensor_msgs::msg::Image::UniquePtr msg;
+      {
+        std::lock_guard<std::mutex> lk(preview_img_mu_);
+        msg = std::exchange(latest_std_image_, nullptr);
+      }
+      if (!msg) return;
+      publish_strided_image(*msg);
+      return;
+    }
+#ifdef BUILD_WITH_QIRP
+    std::unique_ptr<qrb_ros::transport::type::Image> qmsg;
+    {
+      std::lock_guard<std::mutex> lk(preview_img_mu_);
+      qmsg = std::exchange(latest_qirp_image_, nullptr);
+    }
+    if (!qmsg || !qmsg->dmabuf || qmsg->width <= 0 || qmsg->height <= 0) return;
+
+    sensor_msgs::msg::Image converted;
+    rclcpp::TypeAdapter<qrb_ros::transport::type::Image, sensor_msgs::msg::Image>::convert_to_ros_message(
+        *qmsg, converted);
+    publish_strided_image(converted);
+#endif
+  }
+
+  void publish_strided_pc_buffer(
+      const std_msgs::msg::Header& header,
+      uint32_t width, uint32_t height,
+      const std::vector<sensor_msgs::msg::PointField>& fields,
+      bool is_bigendian, uint32_t point_step, uint32_t row_step, bool is_dense,
+      const uint8_t* src_ptr, size_t src_bytes) {
+    if (!pub_preview_pc_ || point_step == 0 || src_ptr == nullptr || src_bytes == 0) return;
+    const size_t stride = static_cast<size_t>(preview_pc_stride_);
+    const size_t pstep = point_step;
+
+    auto out = std::make_unique<sensor_msgs::msg::PointCloud2>();
+    out->header = header;
+    out->fields = fields;
+    out->is_bigendian = is_bigendian;
+    out->point_step = point_step;
+    out->is_dense = is_dense;
+
+    if (height > 1 && stride > 1) {
+      // Ordered 2D point cloud: uniform horizontal and vertical striding.
+      const size_t step_2d = std::max<size_t>(
+          2, static_cast<size_t>(std::lround(std::sqrt(static_cast<double>(stride)))));
+      const size_t rstep = row_step >= width * pstep ? static_cast<size_t>(row_step) : static_cast<size_t>(width) * pstep;
+      const size_t dst_w = (static_cast<size_t>(width) + step_2d - 1) / step_2d;
+      const size_t dst_h = (static_cast<size_t>(height) + step_2d - 1) / step_2d;
+      const size_t dst_rstep = dst_w * pstep;
+      out->width = static_cast<uint32_t>(dst_w);
+      out->height = static_cast<uint32_t>(dst_h);
+      out->row_step = static_cast<uint32_t>(dst_rstep);
+      out->data.resize(dst_h * dst_rstep);
+      uint8_t* dst_ptr = out->data.data();
+      for (size_t dy = 0; dy < dst_h; ++dy) {
+        const size_t sy = dy * step_2d;
+        const size_t src_row_off = sy * rstep;
+        if (src_row_off + static_cast<size_t>(width) * pstep > src_bytes) break;
+        const uint8_t* src_row = src_ptr + src_row_off;
+        uint8_t* dst_row = dst_ptr + dy * dst_rstep;
+        for (size_t dx = 0; dx < dst_w; ++dx) {
+          std::memcpy(dst_row + dx * pstep, src_row + (dx * step_2d) * pstep, pstep);
+        }
+      }
+      pub_preview_pc_->publish(std::move(out));
+      return;
+    }
+
+    // Unordered 1D point cloud (or stride == 1): uniform 1D striding (coprime stride avoids vertical striping).
+    const size_t total_points = static_cast<size_t>(width) * static_cast<size_t>(height);
+    const size_t max_points = src_bytes / pstep;
+    const size_t valid_points = std::min(total_points, max_points);
+    const size_t out_points = (stride <= 1) ? valid_points : ((valid_points + stride - 1) / stride);
+
+    out->height = (stride <= 1) ? height : 1;
+    out->width = (stride <= 1) ? width : static_cast<uint32_t>(out_points);
+    out->row_step = static_cast<uint32_t>(out->width * pstep);
+    out->data.resize(out_points * pstep);
+
+    uint8_t* dst_ptr = out->data.data();
+    if (stride <= 1) {
+      std::memcpy(dst_ptr, src_ptr, valid_points * pstep);
+    } else {
+      for (size_t i = 0, j = 0; i < valid_points; i += stride, ++j) {
+        std::memcpy(dst_ptr + j * pstep, src_ptr + i * pstep, pstep);
+      }
+    }
+    pub_preview_pc_->publish(std::move(out));
+  }
+
+  void publish_strided_pc(const sensor_msgs::msg::PointCloud2& msg) {
+    publish_strided_pc_buffer(
+        msg.header, msg.width, msg.height, msg.fields, msg.is_bigendian,
+        msg.point_step, msg.row_step, msg.is_dense,
+        msg.data.data(), msg.data.size());
+  }
+
+  void on_preview_pc_timer() {
+    if (!pub_preview_pc_ || finished_.load(std::memory_order_acquire)) return;
+    if (use_standard_msgs_) {
+      sensor_msgs::msg::PointCloud2::UniquePtr msg;
+      {
+        std::lock_guard<std::mutex> lk(preview_pc_mu_);
+        msg = std::exchange(latest_std_pc_, nullptr);
+      }
+      if (!msg) return;
+      publish_strided_pc(*msg);
+      return;
+    }
+#ifdef BUILD_WITH_QIRP
+    std::unique_ptr<qrb_ros::transport::type::PointCloud2> qmsg;
+    {
+      std::lock_guard<std::mutex> lk(preview_pc_mu_);
+      qmsg = std::exchange(latest_qirp_pc_, nullptr);
+    }
+    if (!qmsg || !qmsg->data_fd || qmsg->width == 0 || qmsg->height == 0 || qmsg->point_step == 0) {
+      return;
+    }
+
+    auto& dmabuf = qmsg->data_fd;
+    const bool already_mapped = (dmabuf->addr() != nullptr);
+    if (!already_mapped && !dmabuf->map()) {
+      return;
+    }
+    dmabuf->sync_start();
+
+    publish_strided_pc_buffer(
+        qmsg->header, qmsg->width, qmsg->height, qmsg->fields, qmsg->is_bigendian,
+        qmsg->point_step, qmsg->row_step, qmsg->is_dense,
+        static_cast<const uint8_t*>(dmabuf->addr()), static_cast<size_t>(dmabuf->size()));
+
+    dmabuf->sync_end();
+    if (!already_mapped) {
+      dmabuf->unmap();
+    }
+#endif
+  }
+
   void on_timer() {
     publish_live_telemetry();
 
@@ -617,6 +871,22 @@ private:
       return;
     }
     timer_->cancel();
+    if (timer_preview_img_) timer_preview_img_->cancel();
+    if (timer_preview_pc_) timer_preview_pc_->cancel();
+    {
+      std::lock_guard<std::mutex> lk(preview_img_mu_);
+      latest_std_image_.reset();
+#ifdef BUILD_WITH_QIRP
+      latest_qirp_image_.reset();
+#endif
+    }
+    {
+      std::lock_guard<std::mutex> lk(preview_pc_mu_);
+      latest_std_pc_.reset();
+#ifdef BUILD_WITH_QIRP
+      latest_qirp_pc_.reset();
+#endif
+    }
 
     std::scoped_lock lk(color_mu_, aligned_mu_, pc_mu_, infra1_mu_, infra2_mu_);
     double dur = elapsed - warmup_sec_;
@@ -703,12 +973,32 @@ private:
   bool use_standard_msgs_{false};
   bool aligned_use_standard_msgs_{true};
   bool use_best_effort_{false};
+  bool enable_preview_{false};
+  std::string preview_image_topic_;
+  std::string preview_pc_topic_;
+  double preview_image_hz_{30.0};
+  int preview_image_stride_{2};
+  double preview_pc_hz_{30.0};
+  int preview_pc_stride_{19};
   std::atomic<bool> finished_{false};
   std::chrono::steady_clock::time_point start_time_;
 
   rclcpp::CallbackGroup::SharedPtr cb_group_color_;
   rclcpp::CallbackGroup::SharedPtr cb_group_aligned_;
   rclcpp::CallbackGroup::SharedPtr cb_group_pc_;
+  rclcpp::CallbackGroup::SharedPtr cb_group_preview_img_;
+  rclcpp::CallbackGroup::SharedPtr cb_group_preview_pc_;
+
+  std::mutex preview_img_mu_;
+  sensor_msgs::msg::Image::UniquePtr latest_std_image_;
+#ifdef BUILD_WITH_QIRP
+  std::unique_ptr<qrb_ros::transport::type::Image> latest_qirp_image_;
+#endif
+  std::mutex preview_pc_mu_;
+  sensor_msgs::msg::PointCloud2::UniquePtr latest_std_pc_;
+#ifdef BUILD_WITH_QIRP
+  std::unique_ptr<qrb_ros::transport::type::PointCloud2> latest_qirp_pc_;
+#endif
 
   std::mutex color_mu_;
   std::mutex aligned_mu_;
@@ -728,6 +1018,10 @@ private:
   CpuSampler cpu_sampler_;
 
   rclcpp::Publisher<realsense_benchmark::msg::StreamMetrics>::SharedPtr pub_metrics_;
+  rclcpp::Publisher<sensor_msgs::msg::Image>::SharedPtr pub_preview_img_;
+  rclcpp::Publisher<sensor_msgs::msg::PointCloud2>::SharedPtr pub_preview_pc_;
+  rclcpp::TimerBase::SharedPtr timer_preview_img_;
+  rclcpp::TimerBase::SharedPtr timer_preview_pc_;
 #ifdef BUILD_WITH_QIRP
   rclcpp::Subscription<qrb_ros::transport::type::Image>::SharedPtr sub_color_;
   rclcpp::Subscription<qrb_ros::transport::type::Image>::SharedPtr sub_aligned_;

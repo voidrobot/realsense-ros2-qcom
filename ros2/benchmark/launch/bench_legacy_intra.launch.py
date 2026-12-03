@@ -18,6 +18,7 @@ def _launch_setup(context, *args, **kwargs):
     warmup_sec = float(LaunchConfiguration("warmup_sec").perform(context))
     measure_sec = float(LaunchConfiguration("measure_sec").perform(context))
     out_json = LaunchConfiguration("out_json").perform(context).strip()
+    enable_preview = LaunchConfiguration("enable_preview").perform(context).strip().lower() in ("true", "1", "yes", "on")
 
     prefix = f"/{namespace}/{node_name}" if namespace else f"/{node_name}"
 
@@ -98,6 +99,7 @@ def _launch_setup(context, *args, **kwargs):
             "pointcloud_topic": f"{prefix}/depth/color/points",
             "infra1_topic": f"{prefix}/infra1/image_rect_raw",
             "infra2_topic": f"{prefix}/infra2/image_rect_raw",
+            "enable_preview": enable_preview,
         }],
         extra_arguments=[{"use_intra_process_comms": True}],
     )
@@ -125,5 +127,6 @@ def generate_launch_description():
         DeclareLaunchArgument("warmup_sec", default_value="8.0"),
         DeclareLaunchArgument("measure_sec", default_value="30.0"),
         DeclareLaunchArgument("out_json", default_value="/tmp/bench_legacy_intra.json"),
+        DeclareLaunchArgument("enable_preview", default_value="false"),
         OpaqueFunction(function=_launch_setup),
     ])

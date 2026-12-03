@@ -20,6 +20,8 @@ def _launch_setup(context, *args, **kwargs):
     out_json = LaunchConfiguration("out_json").perform(context).strip()
     use_standard_msgs = LaunchConfiguration("use_standard_msgs").perform(context).strip().lower() == "true"
     pool_size = int(LaunchConfiguration("qirp_dmabuf_pool_size").perform(context))
+    enable_preview = LaunchConfiguration("enable_preview").perform(context).strip().lower() in ("true", "1", "yes", "on")
+    preview_pc_stride = int(LaunchConfiguration("preview_pc_stride").perform(context))
 
     prefix = f"/{namespace}/{node_name}" if namespace else f"/{node_name}"
 
@@ -108,6 +110,8 @@ def _launch_setup(context, *args, **kwargs):
             "pointcloud_topic": f"{prefix}/depth/color/points",
             "infra1_topic": f"{prefix}/infra1/image_rect_raw",
             "infra2_topic": f"{prefix}/infra2/image_rect_raw",
+            "enable_preview": enable_preview,
+            "preview_pc_stride": preview_pc_stride,
         }],
         extra_arguments=[{"use_intra_process_comms": True}],
     )
@@ -137,5 +141,7 @@ def generate_launch_description():
         DeclareLaunchArgument("out_json", default_value="/tmp/bench_bolt.json"),
         DeclareLaunchArgument("use_standard_msgs", default_value="false"),
         DeclareLaunchArgument("qirp_dmabuf_pool_size", default_value="8"),
+        DeclareLaunchArgument("enable_preview", default_value="false"),
+        DeclareLaunchArgument("preview_pc_stride", default_value="19"),
         OpaqueFunction(function=_launch_setup),
     ])

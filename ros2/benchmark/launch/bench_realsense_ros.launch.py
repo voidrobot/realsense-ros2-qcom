@@ -23,6 +23,7 @@ def _launch_setup(context, *args, **kwargs):
     out_json = LaunchConfiguration("out_json").perform(context).strip()
     use_standard_msgs = LaunchConfiguration("use_standard_msgs").perform(context).strip().lower() in ("true", "1", "yes", "on")
     rs2_backend = LaunchConfiguration("rs2_backend").perform(context).strip().lower()
+    enable_preview = LaunchConfiguration("enable_preview").perform(context).strip().lower() in ("true", "1", "yes", "on")
     env_actions = []
     if rs2_backend == "rsusb":
         bench_share = get_package_share_directory("realsense_benchmark")
@@ -115,6 +116,7 @@ def _launch_setup(context, *args, **kwargs):
             "pointcloud_topic": f"{prefix}/depth/color/points",
             "infra1_topic": f"{prefix}/infra1/image_rect_raw",
             "infra2_topic": f"{prefix}/infra2/image_rect_raw",
+            "enable_preview": enable_preview,
         }],
         extra_arguments=[{"use_intra_process_comms": True}],
     )
@@ -144,5 +146,6 @@ def generate_launch_description():
         DeclareLaunchArgument("out_json", default_value="/tmp/bench_realsense_ros.json"),
         DeclareLaunchArgument("use_standard_msgs", default_value="false"),
         DeclareLaunchArgument("rs2_backend", default_value="", description="Optional librealsense backend override: v4l2 or rsusb"),
+        DeclareLaunchArgument("enable_preview", default_value="false"),
         OpaqueFunction(function=_launch_setup),
     ])

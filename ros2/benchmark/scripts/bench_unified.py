@@ -307,6 +307,7 @@ def run_external_case(
     measure_sec: float,
     timeout_sec: float,
     stream_mode: str = "rgbd",
+    enable_preview: bool = False,
 ) -> Dict:
     out_json = Path(f"/tmp/bench_unified_{case_id}.json")
     if out_json.exists():
@@ -326,6 +327,7 @@ def run_external_case(
         "-p", "pointcloud_topic:=/camera/camera/depth/color/points",
         "-p", "infra1_topic:=/camera/camera/infra1/image_rect_raw",
         "-p", "infra2_topic:=/camera/camera/infra2/image_rect_raw",
+        "-p", f"enable_preview:={'true' if enable_preview else 'false'}",
     ]
 
     pub_log_path = Path(f"/tmp/bench_unified_{case_id}_pub.log")
@@ -523,6 +525,7 @@ def run_benchmark_suite(
     out_path: str = "/tmp/bench_4way_results.json",
     on_case_start: Optional[Callable[[int, int, str, str, str, str, str], None]] = None,
     print_summary: bool = True,
+    enable_preview: bool = False,
 ) -> Dict:
     """Execute requested benchmark cases, write JSON report, and return payload dict."""
     backend_mode = rs2_backend_arg.strip().lower()
@@ -617,6 +620,7 @@ def run_benchmark_suite(
                     measure_sec=measure_sec,
                     timeout_sec=timeout_sec,
                     stream_mode=sm,
+                    enable_preview=enable_preview,
                 )
                 res["rs2_backend"] = legacy_backend
                 res["stream_mode"] = sm
@@ -644,6 +648,7 @@ def run_benchmark_suite(
                         f"warmup_sec:={warmup_sec}",
                         f"measure_sec:={measure_sec}",
                         f"out_json:={out_b}",
+                        f"enable_preview:={'true' if enable_preview else 'false'}",
                     ],
                     build_legacy_env(legacy_backend),
                     required_markers=["RealSense ROS v4.59.1", f"Running with LibRealSense v{legacy_lrs_ver}"],
@@ -678,6 +683,7 @@ def run_benchmark_suite(
                         f"measure_sec:={measure_sec}",
                         f"out_json:={out_c}",
                         "use_standard_msgs:=false",
+                        f"enable_preview:={'true' if enable_preview else 'false'}",
                     ],
                     build_workspace_env(prof_backend),
                     required_markers=["RealSense ROS v4.59.2", f"Running with LibRealSense v{lrs_ver}"],
@@ -712,6 +718,7 @@ def run_benchmark_suite(
                         f"measure_sec:={measure_sec}",
                         f"out_json:={out_d}",
                         f"use_standard_msgs:={'true' if sm == 'ir_stereo' else 'false'}",
+                        f"enable_preview:={'true' if enable_preview else 'false'}",
                     ],
                     build_workspace_env(prof_backend),
                     required_markers=d_markers,
@@ -774,6 +781,11 @@ def main() -> int:
         help="librealsense backend: apt/v4l2 (default, APT 2.59.1), rsusb (workspace 2.59.1 libusb), or auto (apt for 640/848, rsusb for 1280x720@30 across all cases A-D)",
     )
     parser.add_argument("--out", type=str, default="/tmp/bench_4way_results.json")
+    parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Publish downsampled/throttled /preview/color/image_raw and /preview/points for remote RViz2.",
+    )
     args = parser.parse_args()
 
     run_benchmark_suite(
@@ -787,6 +799,7 @@ def main() -> int:
         timeout_sec=args.timeout_sec,
         out_path=args.out,
         print_summary=True,
+        enable_preview=args.preview,
     )
     return 0
 

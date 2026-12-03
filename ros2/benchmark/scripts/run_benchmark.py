@@ -318,6 +318,11 @@ def main() -> int:
     parser.add_argument("--timeout-sec", type=float, default=75.0)
     parser.add_argument("--out", default="/tmp/bench_user_report.json", help="Output JSON path")
     parser.add_argument(
+        "--preview",
+        action="store_true",
+        help="Publish downsampled/throttled /preview/color/image_raw and /preview/points for remote RViz2.",
+    )
+    parser.add_argument(
         "--from-json",
         default="",
         help="Skip execution and render terminal table from an existing bench_unified JSON file.",
@@ -345,6 +350,7 @@ def main() -> int:
             out_path=str(json_path),
             on_case_start=_on_case_start,
             print_summary=False,
+            enable_preview=args.preview,
         )
 
     ok = _print_rich_report(payload) if HAS_RICH else _print_plain_report(payload)
