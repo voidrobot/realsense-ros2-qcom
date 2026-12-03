@@ -11,6 +11,18 @@ Upstream `realsense-ros` lacks Qualcomm **QIRP DMA-BUF zero-copy** support and r
 
 ---
 
+## Demo
+
+<p align="center">
+  <a href="https://youtu.be/ywqa3eeCz9U">
+    <img src="https://img.youtube.com/vi/ywqa3eeCz9U/maxresdefault.jpg" alt="ROS 2 RealSense D455 Demo: Official realsense-ros vs realsense-qcom-bolt" width="800" />
+  </a>
+</p>
+
+Live side-by-side comparison of official `realsense-ros` (Inter-Process SHM) vs. `realsense_qcom_bolt` (Vulkan 1.3 Compute + QIRP DMA-BUF Zero-Copy) at `848x480@60` (`v4l2`) and `1280x720@30` (`rsusb`) on Arduino VENTUNO Q (`QCS8275`). *(Click the thumbnail to watch on YouTube; CPU figures in the video include live 30 Hz remote RViz2 `--preview` publishing.)*
+
+---
+
 ## Components
 
 - **[`realsense-ros`](https://github.com/voidrobot/realsense-ros/tree/qirp-zerocopy)**: Fork of upstream `realsense2_camera` adding optional **QIRP DMA-BUF zero-copy** transport (`use_qirp_transport:=true`). Achieves `100%` DMA-BUF `fd` handoff for RGB and PointCloud with lower resident memory (RSS) than upstream.
